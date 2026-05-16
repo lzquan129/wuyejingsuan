@@ -1,0 +1,1108 @@
+﻿using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Data;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using C1.Win.C1FlexGrid;
+using C1.Win.TreeView;
+using DevExpress.Data.Extensions;
+using DevExpress.Utils.Extensions;
+using Newtonsoft.Json;
+
+namespace 物业精算
+{
+    /// <summary>
+    /// 折旧 收入
+    /// </summary>
+    public partial class Form4_6 : FormBase
+    {
+        public const int fixc = 4;
+
+        public int preyearindex = 0;
+
+        public string dirPath = "";
+
+        public treeItem_4_6 rpms = new treeItem_4_6();
+
+        public List<DateTime> yearsranges = new List<DateTime>();
+
+        public List<string> yearsRG = new List<string>();
+
+        public List<treeItem_4_6> listrpms = new List<treeItem_4_6>(); 
+
+        public string[] headstrs_4_6 = new string[]
+        {
+            "id", "pid", " 序号 ", "科目名称", "科目特征", " 单位 ", "成本标准" ,
+            "成本基数", "折旧月数", "饱和月度", "饱和年度", "起始时间", "截止时间", "主键",
+            "成本标准系数","成本基数系数","剩余月份","年度收入合计", "年份"
+        };
+
+        public Form4_6()
+        {
+            formid = GlobalParam.defaultIds[30];
+            InitializeComponent();
+            this.Text = formid;
+            c1FlexGrid1.SelChange += _flex_SelChange;
+        }
+
+        void _flex_SelChange(object sender, EventArgs e)
+        {
+            c1FlexGrid1.Clear(ClearFlags.UserData);
+
+            if (c1FlexGrid1.Cursor == Cursors.Cross)
+            {
+                CellRange rg = c1FlexGrid1.Selection;
+                rg.UserData = "Border";
+            }
+
+            // show cell content above grid
+            string address = null;
+            string text = null;
+            string status = "Ready";
+            int row = c1FlexGrid1.Row;
+
+            int col = c1FlexGrid1.Col;
+            if (row > -1 && col > -1)
+            {
+                text = c1FlexGrid1[row, col] as string;
+                address = c1FlexGrid1.GetAddress(row, col);               
+            }
+            GlobalParam.mfrm.c1Command6.Enabled = row != 1;
+            GlobalParam.mfrm.c1Command1.Enabled = row != 1;
+            GlobalParam.mfrm.c1Command3.Enabled = row != 1;
+            GlobalParam.mfrm.c1Command5.Enabled = row != 1;
+            GlobalParam.mfrm.c1Command4.Enabled = row != 1;
+            GlobalParam.mfrm.c1Command8.Enabled = row != 1;
+            GlobalParam.mfrm.c1Command2.Enabled = true;
+            GlobalParam.mfrm.c1Command7.Enabled = true;
+            GlobalParam.mfrm.c1Command11.Enabled = false;
+            GlobalParam.mfrm.c1Command12.Enabled = false;
+            GlobalParam.mfrm.c1Command13.Enabled = true;
+            GlobalParam.mfrm._lblAddress.Text = address;
+            GlobalParam.mfrm._txtFormula.Text = text;
+        }
+
+
+        private void FormW_Load(object sender, EventArgs e)
+        {
+            dirPath = GlobalParam.curtpath ;
+
+            if (!Directory.Exists(dirPath))
+            {
+                Directory.CreateDirectory(dirPath);
+            }
+
+            string t1Path = dirPath + "\\tc6.json";
+            string t2Path = dirPath + "\\tc66.json";
+
+            if (File.Exists(t2Path))
+            {
+                var content = System.IO.File.ReadAllText(t2Path, System.Text.Encoding.UTF8);
+                if (!String.IsNullOrEmpty(content))
+                {
+                    List<treeItem_4_6> trmps22 = JsonConvert.DeserializeObject<List<treeItem_4_6>>(content);
+                    InitFlexgrid();
+                    foreach (treeItem_4_6 rp in trmps22)
+                    {
+                        preyearindex = 0;
+                        GetXMLData(rp, rp.Plevel);
+                    }
+                    UpdateFormula();
+                    c1FlexGrid1.AutoSizeCols();
+                }
+                return;
+            }
+
+            if (File.Exists(t1Path))
+            {
+                var content = System.IO.File.ReadAllText(t1Path, System.Text.Encoding.UTF8);
+                if (!String.IsNullOrEmpty(content))
+                {
+                    rpms = JsonConvert.DeserializeObject<treeItem_4_6>(content);
+                }
+                InitFlexgrid();
+                PopulateGrid();
+                UpdateFormula();
+                c1FlexGrid1.AutoSizeCols();
+            }
+        }
+
+        private void InitFlexgrid()
+        {
+            c1FlexGrid1.SelectionMode = SelectionModeEnum.CellRange;
+            c1FlexGrid1.FocusRect = FocusRectEnum.Light;
+
+            c1FlexGrid1.Styles.Highlight.ForeColor = Color.Black;
+            // c1FlexGrid1.Styles.Highlight.BackColor = Color.LightBlue;
+            c1FlexGrid1.Styles.Highlight.Border.Color = Color.LimeGreen;
+            c1FlexGrid1.Styles.Normal.Border.Style = BorderStyleEnum.Flat;
+            c1FlexGrid1.Styles.Normal.Border.Color = Color.Black;
+
+            c1FlexGrid1.Rows.Count = 1;
+            c1FlexGrid1.Cols.Count = 19;
+            c1FlexGrid1.Cols.Fixed = fixc;
+            c1FlexGrid1.ExtendLastCol = false;
+            c1FlexGrid1.Cols[0].Name = headstrs_4_6[0];
+            c1FlexGrid1.Cols[0].Caption = headstrs_4_6[0];
+            c1FlexGrid1.Cols[1].Name = headstrs_4_6[1];
+            c1FlexGrid1.Cols[1].Caption = headstrs_4_6[1];
+			c1FlexGrid1.Cols[1].Visible = false;
+            c1FlexGrid1.Cols[2].Name = headstrs_4_6[2];
+            c1FlexGrid1.Cols[2].Caption = headstrs_4_6[2];
+            c1FlexGrid1.Cols[3].Name = headstrs_4_6[3];
+            c1FlexGrid1.Cols[3].Caption = headstrs_4_6[3];
+            c1FlexGrid1.Cols[4].Name = headstrs_4_6[4];
+            c1FlexGrid1.Cols[4].Caption = headstrs_4_6[4];
+            c1FlexGrid1.Cols[5].Name = headstrs_4_6[5];
+            c1FlexGrid1.Cols[5].Caption = headstrs_4_6[5];
+            c1FlexGrid1.Cols[6].Name = headstrs_4_6[6];
+            c1FlexGrid1.Cols[6].Caption = headstrs_4_6[6];
+            c1FlexGrid1.Cols[7].Name = headstrs_4_6[7];
+            c1FlexGrid1.Cols[7].Caption = headstrs_4_6[7];
+            c1FlexGrid1.Cols[8].Name = headstrs_4_6[8];
+            c1FlexGrid1.Cols[8].Caption = headstrs_4_6[8];
+            c1FlexGrid1.Cols[9].Name = headstrs_4_6[9];
+            c1FlexGrid1.Cols[9].Caption = headstrs_4_6[9];
+            c1FlexGrid1.Cols[10].Name = headstrs_4_6[10];
+            c1FlexGrid1.Cols[10].Caption = headstrs_4_6[10];
+
+            c1FlexGrid1.Cols[11].Name = headstrs_4_6[11];
+            c1FlexGrid1.Cols[11].Caption = headstrs_4_6[11];
+            c1FlexGrid1.Cols[12].Name = headstrs_4_6[12];
+            c1FlexGrid1.Cols[12].Caption = headstrs_4_6[12];
+            c1FlexGrid1.Cols[13].Name = headstrs_4_6[13];
+            c1FlexGrid1.Cols[13].Caption = headstrs_4_6[13];
+            c1FlexGrid1.Cols[13].Visible = false;
+
+            c1FlexGrid1.Cols[14].Name = headstrs_4_6[14];
+            c1FlexGrid1.Cols[14].Caption = headstrs_4_6[14];
+            c1FlexGrid1.Cols[15].Name = headstrs_4_6[15];
+            c1FlexGrid1.Cols[15].Caption = headstrs_4_6[15];
+            c1FlexGrid1.Cols[16].Name = headstrs_4_6[16];
+            c1FlexGrid1.Cols[16].Caption = headstrs_4_6[16];
+            c1FlexGrid1.Cols[17].Name = headstrs_4_6[17];
+            c1FlexGrid1.Cols[17].Caption = headstrs_4_6[17];
+            c1FlexGrid1.Cols[18].Name = headstrs_4_6[18];
+            c1FlexGrid1.Cols[18].Caption = headstrs_4_6[18];
+
+            var col = c1FlexGrid1.Cols[11];
+            col.DataType = typeof(DateTime);
+            col.Format = "d";
+           // col.StarWidth = "*";
+            col.MinWidth = 100;
+            col.MaxWidth = 120;
+
+            col = c1FlexGrid1.Cols[12];
+            col.DataType = typeof(DateTime);
+            col.Format = "d";
+           // col.StarWidth = "*";
+            col.MinWidth = 100;
+            col.MaxWidth = 120;
+            col.AllowEditing = false;
+
+            col = c1FlexGrid1.Cols[18];
+            col.DataType = typeof(DateTime);
+            col.Format = "d";
+            // col.StarWidth = "*";
+            col.MinWidth = 100;
+            col.MaxWidth = 120;
+            col.AllowEditing = false;
+
+            col = c1FlexGrid1.Cols[5];
+            col.DataType = typeof(string);
+            col.ComboList = "|元|元/月|个|㎡";
+            col.AllowEditing = false;
+
+            col = c1FlexGrid1.Cols[6];
+            col.DataType = typeof(string);
+            col.Format = "N2";
+            col.AllowEditing = false;
+           
+            col = c1FlexGrid1.Cols[7];
+            col.DataType = typeof(string);
+            col.Format = "N2";
+            col.AllowEditing = false;     
+
+            col = c1FlexGrid1.Cols[8];
+            col.DataType = typeof(string);
+            col.Format = "N2";
+            col.AllowEditing = false;
+            
+            col = c1FlexGrid1.Cols[9];
+            col.DataType = typeof(string);
+            col.Format = "N2";
+            col.AllowEditing = false;
+
+            col = c1FlexGrid1.Cols[10];
+            col.DataType = typeof(string);
+            col.Format = "N2";
+            col.AllowEditing = false;
+            
+            // outline tree
+            c1FlexGrid1.Tree.Column = 0;
+            c1FlexGrid1.Tree.Style = TreeStyleFlags.Simple;
+            c1FlexGrid1.AllowMerging = AllowMergingEnum.None;
+
+            // other
+            c1FlexGrid1.AllowResizing = AllowResizingEnum.Columns;
+            // c1FlexGrid1.SelectionMode = SelectionModeEnum.Cell;
+        }
+
+        #region  初始化
+
+        private void PopulateGrid()
+        {
+            //c1FlexGrid1.Rows.Count = 1;
+            // GetXMLData(rpms as treeItem_4_6, rpms.Plevel);
+
+            c1FlexGrid1.Rows.Count = 1;
+            yearsRG = GetYearsRG(rpms);
+            for (int i = 0; i < yearsRG.Count; i++)
+            {
+                preyearindex = 0;
+                string year = yearsRG[i];
+                var tnode = new treeItem_4_6(-1, "1", year + "年", year + "/12/31", "", "",
+                    "", "", "", "", "", Guid.NewGuid().ToString(), "root", "superroot","0",
+                    "", "", "", "0", new DateTime(Convert.ToInt32(year), 12, 31, 0, 0, 0));
+                tnode.AddChildrens(rpms);
+                GetXMLData2_1(tnode, tnode.Plevel + 1, tnode.Year);
+            }
+        }
+
+        private void GetXMLData(treeItem_4_6 node, int level)
+        {
+            preyearindex++;
+            // skip comment nodes
+            //if (node.NodeType == XmlNodeType.Comment)
+            //    return;
+
+            // add new row for this node
+            int row = c1FlexGrid1.Rows.Count;
+            c1FlexGrid1.Rows.Add();
+
+            List<treeItem_4_6> cnodes = node.GetChidchrens(node.id);
+
+            // if (cnodes.Count == 0)
+            {
+                c1FlexGrid1[row, 0] = node.id;
+                c1FlexGrid1[row, 1] = node.pid;
+
+                c1FlexGrid1[row, 2] = node.Caption1;
+                c1FlexGrid1[row, 3] = node.Caption2;
+                c1FlexGrid1[row, 4] = node.Caption3;
+                c1FlexGrid1[row, 5] = node.Caption4;
+                c1FlexGrid1[row, 6] = node.Caption5;
+                c1FlexGrid1[row, 7] = node.Caption6;
+                c1FlexGrid1[row, 8] = node.Zhejyue; 
+                c1FlexGrid1[row, 9] = node.Caption7;
+                c1FlexGrid1[row, 10] = node.Caption8;
+                c1FlexGrid1[row, 11] = node.Caption9;
+                c1FlexGrid1[row, 12] = node.Caption10;
+                c1FlexGrid1[row, 13] = node.name;
+                c1FlexGrid1[row, 14] = node.BiaoZcolf;
+                c1FlexGrid1[row, 15] = node.Jiscolf;
+                c1FlexGrid1[row, 16] = node.SY_Yuefen;
+                c1FlexGrid1[row, 17] = node.Nian_Sr_Heji;
+                c1FlexGrid1[row, 18] = node.Year;
+
+                //var rng = c1FlexGrid1.GetCellRange(row, 0 + fixc, row, 12);
+                //var rng2 = c1FlexGrid1.GetCellRange(row, 14, row, 15);
+                //// create a brand new style for this cell,
+                //// initialize it from the original style
+                //var newStyle = c1FlexGrid1.Styles.Add(null);
+                //var newStyle2 = c1FlexGrid1.Styles.Add(null);
+                //newStyle.MergeWith(rng.StyleDisplay);
+                //newStyle2.MergeWith(rng2.StyleDisplay);
+                //// assign the new style to the cell
+                //rng.Style = newStyle;
+                //rng2.Style = newStyle2;
+                //if (node.id.StartsWith("root"))
+                //{
+                //    newStyle.BackColor = Color.LightSeaGreen;
+                //}
+                //else
+                //{
+                //    newStyle.BackColor = Color.LightSkyBlue;
+                //    newStyle2.BackColor = Color.Yellow;
+                //}
+
+            }
+
+            // make new row a node
+            c1FlexGrid1.Rows[row].IsNode = true;
+            c1FlexGrid1.Rows[row].Node.Level = level;
+
+            // if this node has children, get them as well
+            if (cnodes.Count > 0)
+            {
+                // recurse to get children
+                foreach (treeItem_4_6 child in node.GetChidchrens(node.id))
+                {
+                    treeItem_4_6 tchild = child as treeItem_4_6;
+                    GetXMLData(tchild, tchild == null ? level + 1 : tchild. Plevel);
+                }
+                   
+            }
+        }
+
+
+        private void GetXMLData2_1(treeItem_4_6 node, int level, DateTime pyear)
+        {
+            preyearindex++;
+            // skip comment nodes
+            //if (node.NodeType == XmlNodeType.Comment)
+            //    return;
+
+            // add new row for this node
+            int row = c1FlexGrid1.Rows.Count;
+            c1FlexGrid1.Rows.Add();
+
+            List<treeItem_4_6> cnodes = node.GetChidchrens(node.id);
+
+            // if (cnodes.Count == 0)
+            {
+                c1FlexGrid1[row, 0] = node.id;
+                c1FlexGrid1[row, 1] = node.pid;
+
+                c1FlexGrid1[row, 2] = node.Caption1;
+                c1FlexGrid1[row, 3] = node.Caption2;
+                c1FlexGrid1[row, 4] = node.Caption3;
+                c1FlexGrid1[row, 5] = node.Caption4;
+                c1FlexGrid1[row, 6] = node.Caption5;
+                c1FlexGrid1[row, 7] = node.Caption6;
+                c1FlexGrid1[row, 8] = node.Zhejyue;
+                c1FlexGrid1[row, 9] = node.Caption7;
+                c1FlexGrid1[row, 10] = node.Caption8;
+                c1FlexGrid1[row, 11] = node.Caption9;
+                c1FlexGrid1[row, 12] = node.Caption10;
+                c1FlexGrid1[row, 13] = node.name;
+                c1FlexGrid1[row, 14] = "1";
+                c1FlexGrid1[row, 15] = "1";
+                c1FlexGrid1[row, 16] = node.SY_Yuefen;
+                c1FlexGrid1[row, 17] = node.Nian_Sr_Heji;
+                c1FlexGrid1[row, 18] = pyear;
+
+                //var rng = c1FlexGrid1.GetCellRange(row, 0 + fixc, row, 12);
+                //var rng2 = c1FlexGrid1.GetCellRange(row, 14, row, 15);
+                //// create a brand new style for this cell,
+                //// initialize it from the original style
+                //var newStyle = c1FlexGrid1.Styles.Add(null);
+                //var newStyle2 = c1FlexGrid1.Styles.Add(null);
+                //newStyle.MergeWith(rng.StyleDisplay);
+                //newStyle2.MergeWith(rng2.StyleDisplay);
+                //// assign the new style to the cell
+                //rng.Style = newStyle;
+                //rng2.Style = newStyle2;
+                //if (node.id.StartsWith("root"))
+                //{
+                //    newStyle.BackColor = Color.LightSeaGreen;
+                //}
+                //else
+                //{
+                //    newStyle.BackColor = Color.LightSkyBlue;
+                //    newStyle2.BackColor = Color.Yellow;
+                //}
+
+            }
+
+            // make new row a node
+            c1FlexGrid1.Rows[row].IsNode = true;
+            c1FlexGrid1.Rows[row].Node.Level = level;
+
+            if (cnodes.Count > 0)
+            {
+                // recurse to get children
+                foreach (treeItem_4_6 child in node.GetChidchrens(node.id))
+                {
+                    treeItem_4_6 tchild = child as treeItem_4_6;
+                    GetXMLData2_1(tchild, tchild == null ? level + 1 : tchild.Plevel + 1, pyear);
+                }
+
+            }
+        }
+
+        private void GetYearRange(treeItem_4_6 node)
+        {
+            List<treeItem_4_6> cnodes = node.GetChidchrens(node.id);
+            yearsranges.Add(Convert.ToDateTime(node.Caption9));
+            yearsranges.Add(Convert.ToDateTime(node.Caption10));
+            if (cnodes.Count > 0)
+            {
+                foreach (treeItem_4_6 child in node.GetChidchrens(node.id))
+                {
+                    treeItem_4_6 tchild = child as treeItem_4_6;
+                    GetYearRange(tchild);
+                }
+            }
+        }
+
+        private List<string> GetYearsRG(treeItem_4_6 node)
+        {
+            List<string> allyears = new List<string>();
+            try
+            {
+                GetYearRange(node);
+                if (yearsranges.Count > 0)
+                {
+                    DateTime by = yearsranges.Min();
+                    DateTime ed = yearsranges.Max();
+
+                    if (by.Year == ed.Year)
+                    {
+                        allyears.Add(by.Year + "");
+                    }
+                    else
+                    {
+                        for (int i = by.Year; i <= ed.Year; i++)
+                        {
+                            allyears.Add(i + "");
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                return new List<string>() { DateTime.Now.Year + "" };
+            }
+            return allyears;
+        } 
+
+        #endregion
+
+        #region  菜单
+
+        /// <summary>
+        /// 插入同级 上
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
+        public override void Tongji_s()
+        {
+            if (c1FlexGrid1.Rows.Count > 1)
+            {
+                string uuid = Guid.NewGuid().ToString().Replace("-", "");
+                uuid = uuid.Replace("e", "a");
+                // get current row//s node
+                Node nd = c1FlexGrid1.Rows[c1FlexGrid1.Row].Node;
+                var row1 = nd.Row;
+                // add relative as requested by user
+                // (could be a child or a sibling)
+                var nd2 = nd.AddNode((NodeTypeEnum)7, " ");
+                var row = nd2.Row;
+                row[0] = (nd2.Level + 1) + "" + uuid.Substring(0, 3);
+                row[1] = row1[1];
+                row[2] = " ";
+                row[3] = " ";
+                row[4] = " ";
+                row[5] = " ";
+                row[6] = "0.00";
+                row[7] = "0.00";
+                row[8] = "0.00";
+                row[9] = "0.00";
+                row[10] = "0.00";
+                row[11] = DateTime.Now;
+                row[12] = DateTime.Now.AddDays(60);
+                row[13] = uuid;
+            }
+            // c1FlexGrid1.Rows.Insert(c1FlexGrid1.Row);
+            c1FlexGrid1.Focus();
+            UpdateFormula();
+        }
+        /// <summary>
+        /// 插入同级 下
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
+        public override void Tongji_x()
+        {
+            if (c1FlexGrid1.Rows.Count > 1)
+            {
+                // get current row//s node
+                string uuid = Guid.NewGuid().ToString().Replace("-", "");
+                uuid = uuid.Replace("e", "a");
+                Node nd = c1FlexGrid1.Rows[c1FlexGrid1.Row].Node;
+                Row preRow = c1FlexGrid1.Rows[c1FlexGrid1.Row];
+                var row1 = nd.Row;
+                // add relative as requested by user
+                // (could be a child or a sibling)
+                var nd2 = nd.AddNode((NodeTypeEnum)6, " ");
+                var row = nd2.Row;
+                row[0] = (nd2.Level + 1) + "" + uuid.Substring(0, 3);
+                row[1] = row1[1];
+                row[2] = " ";
+                row[3] = " ";
+                row[4] = " ";
+                row[5] = " ";
+                row[6] = "0.00";
+                row[7] = "0.00";
+                row[8] = "0.00";
+                row[9] = "0.00";
+                row[10] = "0.00";
+                row[11] = preRow == null ? DateTime.Now : preRow[11];
+                row[12] = preRow == null ? DateTime.Now.AddDays(60) : preRow[12];
+                row[13] = uuid;
+            }
+            // c1FlexGrid1.Rows.Insert(c1FlexGrid1.Row);
+            c1FlexGrid1.Focus();
+            UpdateFormula();
+        }
+
+        /// <summary>
+        /// 插入 子级
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
+        public override void Ziji()
+        {
+            if (c1FlexGrid1.Rows.Count > 1)
+            {
+
+                string uuid = Guid.NewGuid().ToString().Replace("-", "");
+                uuid = uuid.Replace("e", "a");
+                // get current row//s node
+                Node nd = c1FlexGrid1.Rows[c1FlexGrid1.Row].Node;
+                Row preRow = c1FlexGrid1.Rows[c1FlexGrid1.Row];
+                var row1 = nd.Row;
+                // add relative as requested by user
+                // (could be a child or a sibling)
+                var nd2 = nd.AddNode((NodeTypeEnum)3, " ");
+                var row = nd2.Row;
+                row[0] = (nd2.Level + 1) + "" + uuid.Substring(0,3);
+                row[1] = row1[0];
+                row[2] = "";
+                row[3] = " ";
+                row[4] = " ";
+                row[5] = " ";
+                row[6] = "0.00";
+                row[7] = "0.00";
+                row[8] = "0.00";
+                row[9] = "0.00";
+                row[10] = "0.00";
+                row[11] = preRow == null ? DateTime.Now : preRow[11];
+                row[12] = preRow == null ? DateTime.Now.AddDays(60) : preRow[12];
+                row[13] = uuid;
+            }
+            // c1FlexGrid1.Rows.Insert(c1FlexGrid1.Row);
+            c1FlexGrid1.Focus();
+            UpdateFormula();
+        }
+
+        /// <summary>
+        /// 上移一级
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
+        public override void Yiji_s()
+        {
+            if (c1FlexGrid1.Rows.Count <= 1)
+                return;
+            // get current row//s node
+            Node nd = c1FlexGrid1.Rows[c1FlexGrid1.Row].Node;         
+            if (nd.Parent != null)
+            {
+                if (nd.Parent.Level == 0)
+                {
+                    return;
+                }
+                nd.Move(NodeMoveEnum.Out);
+                var rowc = nd.Row;
+                var rowp = nd.Parent.Row;
+                rowc[1] = rowp[0];
+
+                var nodes = nd.Nodes;
+                foreach (var cn in nodes)
+                {
+                    cn.Row[1] = rowc[0];
+                }
+                nd.EnsureVisible();
+                c1FlexGrid1.Focus();
+                UpdateFormula();
+            }
+        }
+        /// <summary>
+        /// 下移 一级
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
+        public override void Yiji_x()
+        {
+            if (c1FlexGrid1.Rows.Count <= 1)
+                return;
+            // get current row//s node
+            Node nd = c1FlexGrid1.Rows[c1FlexGrid1.Row].Node;
+            // 上一个节点
+            if (nd.Level == 0)
+            {
+                return;
+            }
+            nd.Move(NodeMoveEnum.In);
+
+            if (nd.PrevNode != null)
+            {
+                var rowc = nd.Row;
+                var rowp = nd.PrevNode.Row;
+                var nodes = nd.Nodes;
+                rowc[1] = rowp[1];
+                foreach (var cn in nodes)
+                {
+                    cn.Row[1] = rowc[0];
+                }
+            }
+            else
+            {
+                var rowc = nd.Row;
+                var rowp = nd.Parent.Row;
+                var nodes = nd.Nodes;
+                rowc[1] = rowp[0];
+                foreach (var cn in nodes)
+                {
+                    cn.Row[1] = rowc[0];
+                }
+            }
+            nd.EnsureVisible();
+            c1FlexGrid1.Focus();
+            UpdateFormula();
+
+        }
+        /// <summary>
+        /// 上移
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
+        public override void Paixv_s()
+        {
+            if (c1FlexGrid1.Rows.Count <= 1)
+                return;
+            // get current row//s node
+            Node nd = c1FlexGrid1.Rows[c1FlexGrid1.Row].Node;
+
+            nd.Move(NodeMoveEnum.Up);
+
+            nd.EnsureVisible();
+            c1FlexGrid1.Focus();
+            UpdateFormula();
+        }
+        /// <summary>
+        /// 下移
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
+        public override void Paixv_x()
+        {
+            if (c1FlexGrid1.Rows.Count <= 1)
+                return;
+            // get current row//s node
+            Node nd = c1FlexGrid1.Rows[c1FlexGrid1.Row].Node;
+
+            nd.Move(NodeMoveEnum.Down);
+            
+            nd.EnsureVisible();
+            c1FlexGrid1.Focus();
+            UpdateFormula();
+        }
+
+        /// <summary>
+        /// 删除
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
+        public override void Delete_one()
+        {
+            // get current node
+            Node nd = null;
+            if (0 < c1FlexGrid1.Rows.Count && 0 <= c1FlexGrid1.Row && c1FlexGrid1.Row < c1FlexGrid1.Rows.Count)
+            {
+                nd = c1FlexGrid1.Rows[c1FlexGrid1.Row].Node;
+            }
+
+            if (nd != null)
+            {
+
+                if (!MsgHelper.Confirm("是否删除选中信息，子节点将一起删除"))
+                {
+                    return;
+                }
+
+                #if EASYWAY
+			            // easy way:
+			            nd.RemoveNode();
+                #else
+                // slightly harder way:
+                CellRange rg = nd.GetCellRange();
+                c1FlexGrid1.Rows.RemoveRange(rg.TopRow, rg.BottomRow - rg.TopRow + 1);
+                #endif
+                // done
+                UpdateFormula();
+                c1FlexGrid1.Focus();
+            }
+        }
+
+        // delegate used for setting DataTable values
+        public delegate void ValueSetter(int r, int c, object value);
+        private void SetValue(int r, int c, object value)
+        {
+            c1FlexGrid1.Rows[r][c] = value;
+        }
+
+        /// <summary>
+        /// 导出
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
+        public override void ToExcel()
+        {
+            SaveFileDialog dlg = new SaveFileDialog();
+            dlg.DefaultExt = "xlsx";
+            dlg.FileName = "*.xlsx";
+            if (dlg.ShowDialog() != DialogResult.OK)
+                return;
+
+            // save grid as sheet in the book
+            //FileFlags flags =FileFlags.IncludeFixedCells ;
+            //c1FlexGrid1.SaveGrid(dlg.FileName, FileFormatEnum.Excel, flags);
+
+            //int r = 1;
+            //int c = 8;
+            int rs = c1FlexGrid1.Rows.Count;
+            int cs = c1FlexGrid1.Cols.Count;
+
+            for (int r = 1; r < rs; r++)
+            {
+                for (int c = 6; c <= 17; c++)
+                {
+                    if (c > 11 && c < 16) continue;
+                    object val = null;
+                    try
+                    {
+                        val = c1FlexGrid1.Evaluate(r, c);
+                    }
+                    catch (Exception x)
+                    {
+                        val = "ERR: " + x.Message;
+                    }
+                    this.Invoke(new ValueSetter(SetValue), new object[] { r, c, val });
+                }
+            }
+
+            c1FlexGrid1.SaveExcel(dlg.FileName, "sheet01",
+            FileFlags.VisibleOnly | FileFlags.IncludeFixedCells | FileFlags.AsDisplayed | FileFlags.Outline | FileFlags.IncludeMergedRanges);
+
+        }
+
+        /// <summary>
+        /// 保存
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
+        public override void SaveDate()
+        {
+            string tc22Path = dirPath + "\\tc22.json";
+
+            if (File.Exists(tc22Path))
+            {
+                var content = System.IO.File.ReadAllText(tc22Path, System.Text.Encoding.UTF8);
+                if (!String.IsNullOrEmpty(content))
+                {
+                    GlobalParam.allrpms4_2 = JsonConvert.DeserializeObject<List<treeItem_4_2>>(content);
+                }
+            }
+
+            List<treeItem_4_6> treeItem22S = new List<treeItem_4_6>();
+            int rs = c1FlexGrid1.Rows.Count;
+            for (int r = 1; r < rs; r++)
+            {
+                Node nd = c1FlexGrid1.Rows[r].Node;
+                if (nd.Data.ToString().StartsWith("root"))
+                {
+                    string cy = nd.Row[3].ToString().Replace("年", "");
+                    int nindex = nd.Row.Index + 1;
+                    string nextr = c1FlexGrid1.Evaluate(nindex, 17).ToString();
+                    var sing42 = GlobalParam.allrpms4_2.SingleOrDefault(d => d.nianf.Equals(cy));
+                    if (sing42 != null)
+                    {
+                        sing42.Caption4 = nextr;
+                    }
+                    treeItem_4_6 stree = Table2List(nd);
+                    treeItem22S.Add(stree);
+                }
+            }
+            string treeitems = JsonConvert.SerializeObject(treeItem22S);
+            string t1Path = dirPath + "\\tc66.json";
+            File.WriteAllText(t1Path, treeitems);
+
+            string upstrtc22 = JsonConvert.SerializeObject(GlobalParam.allrpms4_2);
+            File.WriteAllText(tc22Path, upstrtc22);
+
+        }
+
+        public treeItem_4_6 Table2List(Node nd)
+        {
+            // List<treeItem_1_3> rtreeitems = new List<treeItem_1_3>();
+
+            var cnodes = nd.Nodes;
+            var row = nd.Row;
+            var ttree = new treeItem_4_6(nd.Level,
+                row[2] == null ? " " : row[2].ToString(),
+                row[3] == null ? " " : row[3].ToString(),
+                row[4] == null ? " " : row[4].ToString(),
+                row[5] == null ? " " : row[5].ToString(),
+                row[6] == null ? " " : row[6].ToString(),
+                row[7] == null ? " " : row[7].ToString(),
+                row[9] == null ? " " : row[9].ToString(),
+                row[10] == null ? " " : row[10].ToString(),
+                row[11] == null ? " " : row[11].ToString(),
+                row[12] == null ? " " : row[12].ToString(),
+                row[13] == null ? " " : row[13].ToString(),
+                row[0].ToString(), row[1].ToString(),
+                row[8] == null ? " " : row[8].ToString(),
+                row[14] == null ? " " : row[14].ToString(),
+                row[15] == null ? " " : row[15].ToString(),
+                row[16] == null ? " " : row[16].ToString(),
+                row[17] == null ? " " : row[17].ToString(),
+                row[18] == null ? Convert.ToDateTime("2000/1/1 0:00:00") : Convert.ToDateTime(row[18].ToString()));
+
+            if (cnodes.Any())
+            {
+                foreach (var c in cnodes)
+                {
+                    ttree.AddChildrens(Table2List(c));
+                }
+            }
+            return ttree;
+        }
+
+        #endregion
+
+        private string Getfumaler(int index)
+        {
+            var rem = index % 26 - fixc;
+            var s = (char)((int)'A' + rem);
+            return s + "";
+        }
+
+        private void UpdateFormula()
+        {
+            int rs = c1FlexGrid1.Rows.Count;
+            int cs = c1FlexGrid1.Cols.Count;
+
+            for (int r = 1; r < rs; r++)
+            {
+
+                Node nd = c1FlexGrid1.Rows[r].Node;
+                if (nd.Data.ToString().StartsWith("root"))
+                {
+                    var rng1 = c1FlexGrid1.GetCellRange(r, 1, r, headstrs_4_6.Length - 1);
+                    var newStyle1 = c1FlexGrid1.Styles.Add(null);
+                    newStyle1.MergeWith(rng1.StyleDisplay);
+                    rng1.Style = newStyle1;
+                    newStyle1.BackColor = Color.LightBlue;
+                    continue;
+                }
+                var  nodes = nd.Nodes;
+
+                //J
+                String fum_K = "=";
+                String fum_J = "=";
+                String fum_I = "=";
+                String fum_H = "=";
+                String fum_G = "=";
+                String fum_N = "=";
+                String fum_SY = "=";
+                int cindexM = headstrs_4_6.FindIndex(d => d.Equals(headstrs_4_6[11]));
+                int cindexK = headstrs_4_6.FindIndex(d => d.Equals(headstrs_4_6[10]));
+                int cindexJ = headstrs_4_6.FindIndex(d => d.Equals(headstrs_4_6[9]));
+                int cindexI = headstrs_4_6.FindIndex(d => d.Equals(headstrs_4_6[8]));
+                int cindexH = headstrs_4_6.FindIndex(d => d.Equals(headstrs_4_6[7]));
+                int cindexG = headstrs_4_6.FindIndex(d => d.Equals(headstrs_4_6[6]));
+                int cindexN = headstrs_4_6.FindIndex(d => d.Equals(headstrs_4_6[17]));
+                int cindexSY = headstrs_4_6.FindIndex(d => d.Equals(headstrs_4_6[16]));
+                List<string> indexarr_K = new List<string>();
+                List<string> indexarr_J = new List<string>();
+                List<string> indexarr_H = new List<string>();
+                List<string> indexarr_N = new List<string>();
+                string indexarr_G = "";
+                if (nodes != null && nodes.Any())
+                {
+                    foreach (var n in nodes)
+                    {
+                        indexarr_J.Add(Getfumaler(cindexJ) + n.Row.Index);
+                        indexarr_K.Add(Getfumaler(cindexK) + n.Row.Index);
+                        indexarr_H.Add(Getfumaler(cindexH) + n.Row.Index);
+                        indexarr_N.Add(Getfumaler(cindexN) + n.Row.Index);
+                    }
+                    indexarr_G = (Getfumaler(cindexG + 3) + nd.Row.Index) + "/" +
+                            (Getfumaler(cindexG + 1) + nd.Row.Index);
+                    fum_J += String.Join("+", indexarr_J);
+                    fum_K += String.Join("+", indexarr_K);
+                    fum_H += String.Join("+", indexarr_H);
+                    fum_G += indexarr_G;
+                    fum_N += String.Join("+", indexarr_N);
+                    c1FlexGrid1[r, cindexJ] = fum_J;
+                    c1FlexGrid1[r, cindexK] = fum_K;
+                    c1FlexGrid1[r, cindexH] = fum_H;
+                    c1FlexGrid1[r, cindexG] = fum_G;
+                    c1FlexGrid1[r, cindexN] = fum_N;
+
+                    var rng = c1FlexGrid1.GetCellRange(r, cindexM, r, cindexM);
+                    var newStyle = c1FlexGrid1.Styles.Add(null);
+                    newStyle.MergeWith(rng.StyleDisplay);
+                    rng.Style = newStyle;
+                    newStyle.DataType = typeof(string);
+                    newStyle.BackColor = Color.LightSalmon;
+
+                    string dfum = String.Format("=MIND({0}{1}:{2}{3})", Getfumaler(cindexM), nodes.First().Row.Index,
+                        Getfumaler(cindexM), nodes.Last().Row.Index);
+                    c1FlexGrid1.Rows[r][cindexM] = dfum;
+
+                    var rng1 = c1FlexGrid1.GetCellRange(r, 1, r, headstrs_4_6.Length - 1);
+                    var newStyle1 = c1FlexGrid1.Styles.Add(null);
+                    newStyle1.MergeWith(rng1.StyleDisplay);
+                    rng1.Style = newStyle1;
+                    newStyle1.BackColor = Color.LightBlue;
+                }
+                else
+                {
+                    if (r > 1)
+                    {
+                        int cindexJ_2 = cindexK - 1;
+                        fum_K += Getfumaler(cindexJ_2) + nd.Row.Index + "*12";
+
+                       // int cindexI_2 = cindexI - 1;
+                       // int cindexI_3 = cindexI - 2;
+
+                        fum_J += Getfumaler(cindexG) + nd.Row.Index + "*" +
+                                 Getfumaler(cindexH) + nd.Row.Index + "/" +
+                                 Getfumaler(cindexI) + nd.Row.Index;
+                        c1FlexGrid1[r, cindexK] = fum_K;
+                        c1FlexGrid1[r, cindexJ] = fum_J;
+
+                        // -1
+                        int indexStartY = cindexSY - 5;
+                        if (nd.Row[indexStartY] != null && !String.IsNullOrEmpty(nd.Row[indexStartY].ToString()))
+                        {
+                            DateTime cendyear = Convert.ToDateTime(nd.Row[cindexSY + 2]);
+                            DateTime cudate = Convert.ToDateTime(nd.Row[indexStartY]);
+                            if (cudate.Year == cendyear.Year)
+                            {
+                                //int alldays = new DateTime(cyaer, 12, 31).DayOfYear;
+                                //int cdays = cudate.DayOfYear;
+                                // double syue = Math.Round(((alldays - cdays)/30.0), 6, MidpointRounding.AwayFromZero);
+                                // double syue = ((alldays - cdays) / 30.0);
+                                fum_SY += String.Format("({0}-{1})/30", Getfumaler(cindexSY + 2) + nd.Row.Index,
+                                    Getfumaler(indexStartY) + nd.Row.Index);
+                                c1FlexGrid1[r, cindexSY] = fum_SY;
+                            }
+                            else
+                            {
+                                fum_SY += 12;
+                                c1FlexGrid1[r, cindexSY] = fum_SY;
+                            }
+                        }
+
+                        int tineg = cindexN - 8;
+                        int tinek = cindexN - 3;
+                        int tinel = cindexN - 2;
+                        int tinem = cindexN - 1;
+
+                        // =G3*K3*L3*M3
+
+                        fum_N += String.Format("{0}*{1}*{2}*{3}",
+                            Getfumaler(tineg) + nd.Row.Index,
+                            Getfumaler(tinek) + nd.Row.Index,
+                            Getfumaler(tinel) + nd.Row.Index,
+                            Getfumaler(tinem) + nd.Row.Index);
+
+                        if (nd.Row[tinek] != null && !String.IsNullOrEmpty(nd.Row[tinek].ToString()) &&
+                            nd.Row[tinel] != null && !String.IsNullOrEmpty(nd.Row[tinel].ToString()))
+                        {
+                            c1FlexGrid1[r, cindexN] = fum_N;
+                        }
+
+                        if (!String.IsNullOrEmpty(c1FlexGrid1[r, cindexG].ToString()))
+                        {
+                            if (c1FlexGrid1[r, cindexG].ToString().StartsWith("="))
+                            {
+                                c1FlexGrid1[r, cindexG] = 0;
+                            }
+                        }
+                        if (!String.IsNullOrEmpty(c1FlexGrid1[r, cindexH].ToString()))
+                        {
+                            if (c1FlexGrid1[r, cindexH].ToString().StartsWith("="))
+                            {
+                                c1FlexGrid1[r, cindexH] = 0;
+                            }
+                        }
+
+                    }
+                }
+                c1FlexGrid1[r, 2] = r;
+            }
+
+            /**
+            for (int r = 2; r < rs; r++)
+            {
+                //for (int c = sel.LeftCol; c <= sel.RightCol; c++)
+                //{
+
+                //}
+                int c = 9;
+
+                int rindex = r - 1 + 1;
+
+                var ftext = c1FlexGrid1[r, c] as string;
+
+                if (ftext != null )
+                {
+                     c1FlexGrid1[r, c] = String.Format("=I{0}*12",rindex);
+                }
+
+                c = 8;
+
+                ftext = c1FlexGrid1[r, c] as string;
+
+                if (ftext != null )
+                {
+                    c1FlexGrid1[r, c] = String.Format("=G{0}*H{1}", rindex, rindex);
+                }
+            }
+            {
+
+                int nlevel = 0;
+                int rw = 1;
+                Node nd = c1FlexGrid1.Rows[rw].Node;
+
+                int c = 8;
+                c1FlexGrid1[rw, c] = String.Format("=SUM(I{0}:I{1})", 2, rs - 1);
+                c = 9;
+                c1FlexGrid1[rw, c] = String.Format("=SUM(J{0}:J{1})", 2, rs - 1);
+            }  **/
+        }
+
+        public void SetGroups(C1FlexGrid flex, params string[] props)
+        {
+            int totalOn = c1FlexGrid1.Cols[props[0]].SafeIndex;
+            string caption = "Total for {0}";
+            c1FlexGrid1.Subtotal(AggregateEnum.Sum, 1, 1, totalOn, caption);
+        }
+
+        public override void RefreshData()
+        {
+            this.FormW_Load(null, null);
+        }
+
+        public override void SetBackColor(Color c)
+        {
+            CellRange rg = c1FlexGrid1.Selection;
+            var newStyle = c1FlexGrid1.Styles.Add(null);
+            newStyle.MergeWith(rg.StyleDisplay);
+            rg.Style = newStyle;
+            newStyle.BackColor = c;
+        }
+
+    }
+}

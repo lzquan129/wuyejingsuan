@@ -1,0 +1,1 @@
+�[{"id":"1","tezheng":"特征1","bianliang":"a","jsshi":"12","shuzhi":"12","leixing":"中间值"},{"id":"2","tezheng":"特征2","bianliang":"b","jsshi":"34","shuzhi":"34","leixing":"中间值"},{"id":"3","tezheng":"特征3","bianliang":"c","jsshi":"a+b-10","shuzhi":"=E1+E2-10","leixing":"结果"}]
